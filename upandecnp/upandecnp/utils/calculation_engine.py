@@ -324,7 +324,7 @@ def calculate_programme(programme_name):
 
 	for (section, tier_label), group in groups.items():
 		order = {b["block"]: i for i, b in enumerate(group["blocks"])}
-		for rule in crop_doc.get("nutrient_rules", []):
+		for rule in rules:
 			norm = norms.get(rule.nutrient)
 
 			# Each block carries its own leaf result, so blocks in the same
