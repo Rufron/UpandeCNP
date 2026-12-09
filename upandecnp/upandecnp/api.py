@@ -3074,8 +3074,23 @@ def export_applications_excel(farm=None, season=None):
         "Farm Block", filters={"name": ["in", list({r.block for r in rows if r.block})]},
         fields=["name", "section"], as_list=True,
     )) if rows else {}
+    # The job-sheet figures (Ha, Kg/Ha, trees, Kg/tree) live on the round and the block.
+    plans = {p.name: p for p in frappe.get_all(
+        "Block Fertilizer Plan", filters={"name": ["in", list({r.block_fertilizer_plan for r in rows if r.block_fertilizer_plan})]},
+        fields=["name", "application_month", "application_rate_kg_ha", "dose_per_tree_g", "tree_count"],
+    )} if rows else {}
+    areas = dict(frappe.get_all(
+        "Farm Block", filters={"name": ["in", list({r.block for r in rows if r.block})]},
+        fields=["name", "area_ha"], as_list=True,
+    )) if rows else {}
     for r in rows:
         r["section"] = sections.get(r.block)
+        plan = plans.get(r.block_fertilizer_plan) or {}
+        area, trees = flt(areas.get(r.block)), cint(plan.get("tree_count"))
+        r.update(application_month=plan.get("application_month"), area_ha=area or None,
+                 application_rate_kg_ha=plan.get("application_rate_kg_ha"), tree_count=trees or None,
+                 kg_per_tree=flt(plan.get("dose_per_tree_g")) / 1000 or None,
+                 plants_per_ha=round(trees / area) if trees and area else None)
         r["applied_in_full_text"] = "Yes" if r.applied_in_full else "No"
         r["applicators_text"] = ", ".join(r.get("applicators") or [])
         r["creation_text"] = frappe.utils.format_datetime(r.creation, "yyyy-MM-dd HH:mm") if r.creation else ""
