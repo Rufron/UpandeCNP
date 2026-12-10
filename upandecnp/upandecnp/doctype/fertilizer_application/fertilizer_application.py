@@ -9,14 +9,17 @@ class FertilizerApplication(Document):
         self.fetch_planned_quantity()
         self.calculate_variance()
         self.set_applied_in_full()
+        self.validate_return()
         self.validate_partial_reason()
 
     def on_submit(self):
         self.create_stock_entry()
+        self.create_return_entry()
         self.update_block_plan_status()
         self.check_variance_alert()
 
     def on_cancel(self):
+        self.cancel_return_entry()
         self.cancel_stock_entry()
         self.revert_block_plan_status()
 
@@ -42,6 +45,76 @@ class FertilizerApplication(Document):
                 "This records less than the planned quantity, so it is a partial "
                 "application. Please give a reason."
             )
+
+    def issued_rows(self):
+        """The store's submitted issue of this product against the request."""
+        if not self.material_request:
+            return []
+        return frappe.get_all(
+            "Stock Entry Detail",
+            filters={"material_request": self.material_request, "item_code": self.fertilizer_product,
+                     "docstatus": 1, "s_warehouse": ["is", "set"]},
+            fields=["parent", "qty", "s_warehouse", "batch_no", "serial_and_batch_bundle",
+                    "valuation_rate", "expense_account", "uom"],
+            order_by="creation asc",
+        )
+
+    def validate_return(self):
+        """Only what the store issued and the block did not use can go back."""
+        returned = flt(self.returned_to_store_kg)
+        if returned < 0:
+            frappe.throw("Returned to store cannot be negative.")
+        if not returned:
+            return
+        issued = sum(flt(r.qty) for r in self.issued_rows())
+        if not issued:
+            frappe.throw("Nothing was issued by the store against this application's request, "
+                         "so there is nothing to return.")
+        room = flt(issued - flt(self.actual_quantity_applied_kg), 2)
+        if returned > room + 0.01:
+            frappe.throw(f"The store issued {issued:g} Kg and {flt(self.actual_quantity_applied_kg):g} Kg "
+                         f"was applied, so at most {max(room, 0):g} Kg can be returned.")
+        if not self.applied_in_full and not self.partial_reason:
+            self.partial_reason = f"{returned:g} Kg returned to store"
+
+    def create_return_entry(self):
+        """Put the unused fertilizer back where it was issued from, at the cost it
+        left at, and against the block, so the block is not charged for it."""
+        returned = flt(self.returned_to_store_kg)
+        if not returned or self.return_stock_entry:
+            return
+        issue = self.issued_rows()[0]
+        batch = issue.batch_no or (issue.serial_and_batch_bundle and frappe.db.get_value(
+            "Serial and Batch Entry", {"parent": issue.serial_and_batch_bundle}, "batch_no"))
+        se = frappe.get_doc({
+            "doctype": "Stock Entry",
+            "stock_entry_type": "Material Receipt",
+            "purpose": "Material Receipt",
+            "company": self.company,
+            "remarks": f"Returned to store from Fertilizer Application {self.name} | Block: {self.block} | Issued on {issue.parent}",
+            "items": [{
+                "item_code": self.fertilizer_product,
+                "qty": returned,
+                "uom": issue.uom,
+                "t_warehouse": issue.s_warehouse,
+                "basic_rate": flt(issue.valuation_rate),
+                "allow_zero_valuation_rate": 0 if flt(issue.valuation_rate) else 1,
+                "use_serial_batch_fields": 1 if batch else 0,
+                "batch_no": batch,
+                "expense_account": issue.expense_account,
+                "cost_center": frappe.db.get_value("Farm Block", self.block, "cost_center") if self.block else None,
+            }],
+        })
+        se.insert(ignore_permissions=True)
+        se.submit()
+        self.db_set("return_stock_entry", se.name)
+
+    def cancel_return_entry(self):
+        if self.return_stock_entry:
+            se = frappe.get_doc("Stock Entry", self.return_stock_entry)
+            if se.docstatus == 1:
+                se.flags.ignore_permissions = True
+                se.cancel()
 
     def fetch_planned_quantity(self):
         if self.block_fertilizer_plan and not self.planned_quantity_kg:

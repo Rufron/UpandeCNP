@@ -1001,7 +1001,10 @@ function drawRecordForm(back) {
         <input class="inp" id="act-qty" type="number" inputmode="decimal" value="${esc(plan.total_kg_required)}">
         <div class="toggle" id="full-row"></div>
         <div id="reason-box" style="display:none"><label class="lbl">Reason it was not done in full</label>
-            <input class="inp" id="reason" type="text" placeholder="e.g. ran out of stock"></div>
+            <input class="inp" id="reason" type="text" placeholder="e.g. ran out of stock">
+            <label class="lbl">Returned to store (Kg)</label>
+            <input class="inp" id="returned" type="number" inputmode="decimal" min="0" value="0">
+            <div class="meta">Unused fertilizer taken back to the store. It goes back into stock when you submit.</div></div>
         <label class="lbl">Application method</label><select class="inp" id="act-method">${opts(METHODS, "Broadcast")}</select>
         <label class="lbl">Weather conditions</label><select class="inp" id="act-weather">${opts(WEATHER, "Dry / Sunny")}</select>
         ${btn("Submit application", "warn", 'id="rec-submit" data-act="rec-submit"')}</div>`;
@@ -1021,13 +1024,15 @@ function updateFull() {
     $("full-row").innerHTML = ico(full ? "check-square" : "square", 22, full ? "var(--good)" : "var(--ink-faint)") +
         `<span>${full ? "Applied in full" : "Partial — " + (planned - applied).toFixed(1) + " Kg short"}</span>`;
     $("reason-box").style.display = full ? "none" : "block";
+    $("returned").value = full ? 0 : (planned - applied).toFixed(1);
 }
 async function submitRecord() {
     const plan = nav.plan, qty = $("act-qty").value, { full } = fullState();
     const reason = full ? "" : ($("reason").value || "").trim();
-    if (!full && !reason) { toast("Please give a reason"); return; }
+    const returned = full ? 0 : Number($("returned").value) || 0;
+    if (!full && !reason && !returned) { toast("Please give a reason"); return; }
     const ok = await confirmIfWanted("Record this application?",
-        `${qty} Kg of ${productName(plan)} on ${plan.block}. This moves stock and cannot be undone from the app.`);
+        `${qty} Kg of ${productName(plan)} on ${plan.block}${returned ? `, ${returned} Kg back to the store` : ""}. This moves stock and cannot be undone from the app.`);
     if (!ok) return;
     const b = $("rec-submit"); b.disabled = true;
     try {
@@ -1038,6 +1043,7 @@ async function submitRecord() {
             block_fertilizer_plan: plan.name, actual_quantity: qty, partial_reason: reason,
             material_request: sr, application_method: $("act-method").value,
             weather_conditions: $("act-weather").value, operators: rec.selected,
+            returned_to_store: returned,
         });
         toast("Application recorded: " + r.name);
         planBack();

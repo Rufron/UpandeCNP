@@ -16,6 +16,7 @@
   "planned_quantity_kg",
   "actual_quantity_applied_kg",
   "variance_kg",
+  "returned_to_store_kg",
   "applied_in_full",
   "partial_reason",
   "section_break_how",
@@ -31,6 +32,7 @@
   "section_break_trace",
   "material_request",
   "stock_entry",
+  "return_stock_entry",
   "notes",
   "column_break_trace",
   "farm",
@@ -107,6 +109,13 @@
    "fieldtype": "Float",
    "label": "Variance (Kg)",
    "read_only": 1
+  },
+  {
+   "fieldname": "returned_to_store_kg",
+   "fieldtype": "Float",
+   "label": "Returned to Store (Kg)",
+   "precision": "2",
+   "description": "Fertilizer issued for this block but not used and taken back to the store. It goes back into stock when this is submitted."
   },
   {
    "default": "1",
@@ -205,6 +214,15 @@
    "read_only": 1
   },
   {
+   "fieldname": "return_stock_entry",
+   "fieldtype": "Link",
+   "options": "Stock Entry",
+   "label": "Return Stock Entry",
+   "read_only": 1,
+   "no_copy": 1,
+   "depends_on": "eval:doc.return_stock_entry"
+  },
+  {
    "fieldname": "notes",
    "fieldtype": "Small Text",
    "label": "Notes"
@@ -257,7 +275,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-10-02 20:00:00.000000",
+ "modified": "2026-12-10 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "UpandeCNP",
  "name": "Fertilizer Application",

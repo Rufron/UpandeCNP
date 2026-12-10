@@ -543,7 +543,8 @@ def get_store_requests(farm=None, programme=None):
 def record_application(block_fertilizer_plan, actual_quantity, applied_in_full=None,
                        partial_reason=None, employee=None, material_request=None,
                        operators=None, application_method=None, weather_conditions=None,
-                       store_request=None, application_date=None, client_request_id=None):
+                       store_request=None, application_date=None, client_request_id=None,
+                       returned_to_store=None):
     """Create a Fertilizer Application from the field page. `employee` is the
     supervisor recording the entry (defaults to the logged-in user's
     Employee); `operators` is the list of applicators who actually did the
@@ -557,12 +558,13 @@ def record_application(block_fertilizer_plan, actual_quantity, applied_in_full=N
     been recorded cannot be recorded again."""
     return _idempotent(client_request_id, lambda: _record_application(
         block_fertilizer_plan, actual_quantity, partial_reason, employee, material_request,
-        operators, application_method, weather_conditions, store_request, application_date))
+        operators, application_method, weather_conditions, store_request, application_date,
+        returned_to_store))
 
 
 def _record_application(block_fertilizer_plan, actual_quantity, partial_reason, employee,
                         material_request, operators, application_method, weather_conditions,
-                        store_request, application_date):
+                        store_request, application_date, returned_to_store=None):
     plan = frappe.get_doc("Block Fertilizer Plan", block_fertilizer_plan)
     _block_scope_guard(plan.block)
     if plan.status in ("Applied", "Verified"):
@@ -585,7 +587,7 @@ def _record_application(block_fertilizer_plan, actual_quantity, partial_reason, 
     # is still accepted so older app builds keep working, but it is not used.
     planned = flt(plan.total_kg_required)
     short = planned and flt(actual_quantity) < planned - max(planned * 0.01, 0.5)
-    if short and not partial_reason:
+    if short and not partial_reason and not flt(returned_to_store):
         frappe.throw("A reason is required when less than the planned quantity is applied.")
 
     doc = frappe.get_doc({
@@ -599,6 +601,7 @@ def _record_application(block_fertilizer_plan, actual_quantity, partial_reason, 
         "application_date": _clean_date(application_date, "application date"),
         "planned_quantity_kg": planned,
         "actual_quantity_applied_kg": flt(actual_quantity),
+        "returned_to_store_kg": flt(returned_to_store),
         "partial_reason": partial_reason,
         "application_method": application_method,
         "weather_conditions": weather_conditions,
@@ -3026,7 +3029,8 @@ def _application_rows(farm=None, season=None, limit=None):
                 "applied_in_full", "partial_reason", "application_method",
                 "weather_conditions", "supervisor", "supervisor_name",
                 "supervisor_employee_number", "block_fertilizer_plan",
-                "material_request", "stock_entry", "notes", "creation", "corrected"],
+                "material_request", "stock_entry", "notes", "creation", "corrected",
+                "returned_to_store_kg", "return_stock_entry"],
         order_by="application_date desc, modified desc",
         limit_page_length=cint(limit) if limit else 0,
     )

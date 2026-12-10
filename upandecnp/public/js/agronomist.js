@@ -1415,6 +1415,8 @@
         <span class="statline__v">${num(a.variance_kg, 1)} kg</span></div>
       ${a.applied_in_full ? "" : `<div class="none" style="text-align:left">
         Partial — ${esc(a.partial_reason || "no reason given")}</div>`}
+      ${a.returned_to_store_kg ? `<div class="statline"><span class="statline__k">Returned to store</span>
+        <span class="statline__v">${num(a.returned_to_store_kg, 1)} kg${a.return_stock_entry ? " · " + esc(a.return_stock_entry) : ""}</span></div>` : ""}
       <div class="statline"><span class="statline__k">Method · weather</span>
         <span class="statline__v">${esc(a.application_method || "—")} · ${esc(a.weather_conditions || "—")}</span></div>
       <div class="statline"><span class="statline__k">Supervisor</span>
