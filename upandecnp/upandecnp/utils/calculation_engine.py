@@ -160,7 +160,8 @@ def calculate_product_for_group(rule, tier_tonnage, group_area_ha, leaf_adjustme
 		# this is a literal multiplier, not dose x (pct/100) - a true 2.5% of 25kg
 		# compost would only be 0.625kg, which is not what was specified.
 		compost_offset = round_half_up(flt(crop_doc.compost_dose_kg) * flt(crop_doc.compost_n_pct))
-	nutrient_needed = nutrient_need_per_ha - compost_offset
+	# Low-yield (young) blocks: compost can cover more N than the tier needs - never a negative dose.
+	nutrient_needed = max(nutrient_need_per_ha - compost_offset, 0)
 
 	nutrient_kg_per_bag = flt(rule.bag_weight_kg) * flt(rule.product_nutrient_pct) / 100
 	product_kg_per_ha = (

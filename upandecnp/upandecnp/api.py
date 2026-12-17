@@ -2516,17 +2516,12 @@ def desk_save_rates(programme, rates):
             continue
         old_total = sum(flt(row.total_kg) for row in rows)
         new_total = flt(r["total_kg"]) if r.get("total_kg") is not None else flt(r.get("kg_per_ha")) * area
-        if old_total <= 0:
-            if new_total > 0:
-                frappe.throw(
-                    f"{block} has no scheduled rounds for {product} to redistribute onto. "
-                    "Re-run the calculation first."
-                )
-            continue
-        ratio = new_total / old_total
         tree_count = trees.get(block, 0)
         for row in rows:
-            row.total_kg = round_half_up(flt(row.total_kg) * ratio, 2)
+            # Nothing to scale from (zero/negative calculated total): split the new total evenly over the rounds.
+            row.total_kg = round_half_up(
+                flt(row.total_kg) * new_total / old_total if old_total > 0 else new_total / len(rows), 2
+            )
             row.kg_per_ha_rate = round_half_up(row.total_kg / area, 2)
             row.dose_per_tree_g = round_half_up((row.total_kg / tree_count) * 1000, 1) if tree_count else 0
 
